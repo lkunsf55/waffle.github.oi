@@ -1,0 +1,148 @@
+    app.run(debug=True)
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Hello Kitty 校园招聘</title>
+<style>
+/* ===== Hello Kitty 主题色 ===== */
+:root{
+  --bg:#fff5f7;
+  --pink:#ff85a2;
+  --dark:#880e4f;
+  --shadow:0 2px 8px rgba(255,133,162,.3);
+}
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial;}
+body{background:var(--bg);}
+header{background:var(--pink);color:#fff;padding:1rem;text-align:center;font-size:1.5rem;font-weight:700;}
+.container{max-width:800px;margin:1rem auto;padding:0 1rem;}
+.tab-bar{display:flex;gap:.5rem;margin-bottom:1rem;}
+.tab{background:#fff;border:2px solid var(--pink);border-radius:20px;padding:.5rem 1rem;cursor:pointer;font-weight:600;color:var(--dark);}
+.tab.active{background:var(--pink);color:#fff;}
+.form-section,.job-list{background:#fff;border-radius:20px;padding:1rem 1.5rem;box-shadow:var(--shadow);}
+label{display:block;margin:.75rem 0;font-weight:600;color:var(--dark);}
+input,textarea{width:100%;padding:.5rem;border:2px solid var(--pink);border-radius:15px;}
+button{cursor:pointer;border:none;border-radius:20px;padding:.6rem 1.2rem;font-weight:700;}
+.btn-publish{background:var(--pink);color:#fff;margin-top:.5rem;}
+.btn-del{background:#f06292;color:#fff;}
+.btn-report{background:#ffcdd2;color:var(--dark);}
+.job-card{background:#fff3e0;border:2px solid var(--pink);border-radius:15px;padding:1rem;margin:.5rem 0;position:relative;}
+.job-card h3{color:var(--dark);}
+.job-card .contact{color:#d81b60;font-weight:600;}
+.time{font-size:.75rem;color:#777;}
+.banned{color:red;font-weight:700;text-align:center;margin:1rem;}
+</style>
+</head>
+<body>
+<header>🎀 校园招聘 🎀</header>
+
+<div class="container">
+  <div class="tab-bar">
+    <div class="tab active" onclick="showTab('browse')">浏览职位</div>
+    <div class="tab" onclick="showTab('post')">发布职位</div>
+  </div>
+
+  <!-- 发布 -->
+  <div id="post-section" class="form-section" style="display:none;">
+    <h2>发布新职位</h2>
+    <form id="jobForm">
+      <label>职位名称<input type="text" name="title" required></label>
+      <label>公司名称<input type="text" name="company" required></label>
+      <label>薪资<input type="text" name="salary" required></label>
+      <label>工作地点<input type="text" name="location" required></label>
+      <label>联系方式<input type="text" name="contact" placeholder="电话/微信" required></label>
+      <label>职位描述<textarea name="description" rows="3" required></textarea></label>
+      <label>发布者昵称<input type="text" name="author" required></label>
+      <label>手机后 4 位（用于删除验证）<input type="text" name="pass" maxlength="4" required></label>
+      <button class="btn-publish">发布</button>
+    </form>
+  </div>
+
+  <!-- 浏览 -->
+  <div id="browse-section" class="job-list">
+    <h2>最新职位</h2>
+    <div id="jobList"></div>
+  </div>
+</div>
+
+<script>
+/* ===== 工具函数 ===== */
+const LS = {
+  jobs: ()=> JSON.parse(localStorage.getItem('kittyJobs') || '[]'),
+  save: arr=> localStorage.setItem('kittyJobs', JSON.stringify(arr)),
+  ban: uid=> {
+    let bans = JSON.parse(localStorage.getItem('kittyBans') || '{}');
+    bans[uid] = (bans[uid] || 0) + 1;
+    localStorage.setItem('kittyBans', JSON.stringify(bans));
+  },
+  isBanned: uid=> (JSON.parse(localStorage.getItem('kittyBans') || '{}')[uid] || 0) >= 2
+};
+
+/* ===== 渲染 ===== */
+function render() {
+  const list = document.getElementById('jobList');
+  list.innerHTML = '';
+  LS.jobs().forEach(j=>{
+    const card = document.createElement('div');
+    card.className = 'job-card';
+    card.innerHTML = `
+      <h3>${j.title}</h3>
+      <p><strong>公司：</strong>${j.company}</p>
+      <p><strong>薪资：</strong>${j.salary}</p>
+      <p><strong>地点：</strong>${j.location}</p>
+      <p class="contact">📞 ${j.contact}</p>
+      <p>${j.description}</p>
+      <div class="time">发布时间：${j.time}</div>
+      <button class="btn-report" onclick="report('${j.author}')">举报</button>
+      <button class="btn-del" onclick="del('${j.id}','${j.author}','${j.pass}')">删除</button>
+    `;
+    list.appendChild(card);
+  });
+}
+
+/* ===== 发布 ===== */
+document.getElementById('jobForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  const uid = data.author.trim().toLowerCase();
+  if (LS.isBanned(uid)) {
+    alert('该账号已被封禁，无法发布！');
+    return;
+  }
+  const job = {...data, id: Date.now(), time: new Date().toLocaleString()};
+  const arr = [job, ...LS.jobs()];
+  LS.save(arr);
+  e.target.reset();
+  render();
+  showTab('browse');
+});
+
+/* ===== 删除 ===== */
+function del(id, author, pass) {
+  const code = prompt(`请输入发布者昵称+手机后 4 位（例：张三1234）`);
+  if (code !== author + pass) return alert('验证失败');
+  const arr = LS.jobs().filter(j=>j.id!=id);
+  LS.save(arr);
+  render();
+}
+
+/* ===== 举报 ===== */
+function report(uid) {
+  LS.ban(uid.trim().toLowerCase());
+  alert('已举报！累计 2 次将被封禁。');
+}
+
+/* ===== Tab 切换 ===== */
+function showTab(tab) {
+  document.getElementById('browse-section').style.display = tab==='browse'?'block':'none';
+  document.getElementById('post-section').style.display = tab==='post'?'block':'none';
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  event.target.classList.add('active');
+}
+
+/* ===== 初始渲染 ===== */
+render();
+</script>
+</body>
+</html>
